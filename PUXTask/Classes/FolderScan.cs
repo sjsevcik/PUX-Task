@@ -51,7 +51,7 @@ namespace PUXTask.Classes
 
             // zjistit seznam zmen
             List<MyFileInfo> _changeFiles = new List<MyFileInfo>();
-            _changeFiles.AddRange(rescan.Where(x => storage.MyFiles.Any(a => a.FullName == x.FullName && a.Length != x.Length)));
+            _changeFiles.AddRange(rescan.Where(x => storage.MyFiles.Any(a => a.FullName == x.FullName && (a.Length != x.Length || a.LastWriteTime != x.LastWriteTime || a.Deleted))));
             changeFiles = _changeFiles;
             //storage.MyFiles.Where(x => changeFiles.Any(a => a.FullName == x.FullName)).ForEach(x => x.Version++);
             storage.MyFiles.Where(x => _changeFiles.Any(a => a.FullName == x.FullName)).ToList().ForEach(x =>
@@ -69,6 +69,7 @@ namespace PUXTask.Classes
                 x.LastAccessTime = change.LastAccessTime;
                 x.LastWriteTime = change.LastWriteTime;
                 x.Length = change.Length;
+                x.Deleted = false;
                 x.Version++;
             });
 

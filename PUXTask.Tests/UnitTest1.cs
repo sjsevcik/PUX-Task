@@ -22,54 +22,121 @@ namespace PUXTask.Tests
                 File.WriteAllText(logFile, message);
         }
 
+        private string testDir = "TestFolder123";
         [TestInitialize]
-        public void Setup()
+        public void Init()
         {
-            File.WriteAllText(logFile, $"Debug PUX test {DateTime.Now.ToString() + Environment.NewLine}");
+            if (Directory.Exists(testDir)) Directory.Delete(testDir, true);
+            Directory.CreateDirectory(testDir);
         }
 
         [TestMethod]
-        public void TestMethod1()
+        public void Test_InicialFolderScan()
         {
+            File.WriteAllText(Path.Combine(testDir, "file1.txt"), "hello");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir);
+            Assert.AreEqual(1, folder.MyFiles.Count);
         }
 
         [TestMethod]
-        public void TestGetAllFiles()
+        public void Test_ChangesFolderScan_NewFile()
         {
-            /*
-            //Console.Write("TestGetAllFiles");
-            //Trace.Write("TestGetAllFiles");
-            //Debug.Write("TestGetAllFiles");
-            MyDebug("TestGetAllFiles");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir);
 
-            MyFiles f = new MyFiles();
-            string path = "C:\\Temp";
-            //List<string> files = f.GetAllFiles(path);
-            IEnumerable<FileInfo> files = f.GetAllFiles(path);
+            File.WriteAllText(Path.Combine(testDir, "file1.txt"), "hello");
 
-            MyDebug(path);
-            if (files == null)
-            {
-                MyDebug("Složka neobsahuje žádný soubor.");
-                Assert.Fail("Složka neobsahuje žádný soubor.");
-            }
+            List<MyFileInfo> newFiles, changedFiles, deletedFiles;
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
 
-            //MyDebug(files.Count.ToString());
-            MyDebug($"{files.Count()}");
+            Assert.AreEqual(1, newFiles.Count);
+            Assert.AreEqual(0, changedFiles.Count);
+            Assert.AreEqual(0, deletedFiles.Count);
+            Assert.AreEqual(1, folder.MyFiles.Count);
+        }
 
-            //foreach (string file in files)
-            foreach (var file in files)
-            {
-                //Trace.WriteLine(file);
-                MyDebug(file.FullName);
+        [TestMethod]
+        public void Test_ChangesFolderScan_ChangedFile()
+        {
+            File.WriteAllText(Path.Combine(testDir, "file1.txt"), "hello");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir);
 
-                //string fileMd5 = Path.GetDirectoryName(file) + @"\" + Path.GetFileNameWithoutExtension(file) + ".md5";
-                //MyDebug(fileMd5);
+            File.WriteAllText(Path.Combine(testDir, "file1.txt"), "hello world");
 
-                //if (File.Exists(fileMd5))
-                //    MyDebug(File.ReadAllText(fileMd5));
-            }
-            */
+            List<MyFileInfo> newFiles, changedFiles, deletedFiles;
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
+
+            Assert.AreEqual(0, newFiles.Count);
+            Assert.AreEqual(1, changedFiles.Count);
+            Assert.AreEqual(0, deletedFiles.Count);
+            Assert.AreEqual(2, folder.MyFiles[0].Version);
+        }
+
+        [TestMethod]
+        public void Test_ChangesFolderScan_DeletedFile()
+        {
+            File.WriteAllText(Path.Combine(testDir, "file1.txt"), "hello");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir);
+
+            File.Delete(Path.Combine(testDir, "file1.txt"));
+
+            List<MyFileInfo> newFiles, changedFiles, deletedFiles;
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
+
+            Assert.AreEqual(0, newFiles.Count);
+            Assert.AreEqual(0, changedFiles.Count);
+            Assert.AreEqual(1, deletedFiles.Count);
+            Assert.IsTrue(folder.MyFiles[0].Deleted);
+        }
+
+        [TestMethod]
+        public void Test_ChangesFolderScan_ResurrectDeletedFile()
+        {
+            var testDir2 = "TestFolderResurrect";
+            if (Directory.Exists(testDir2)) Directory.Delete(testDir2, true);
+            Directory.CreateDirectory(testDir2);
+
+            File.WriteAllText(Path.Combine(testDir2, "file1.txt"), "hello");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir2);
+
+            File.Delete(Path.Combine(testDir2, "file1.txt"));
+            List<MyFileInfo> newFiles, changedFiles, deletedFiles;
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
+
+            Assert.AreEqual(1, deletedFiles.Count);
+            Assert.IsTrue(folder.MyFiles[0].Deleted);
+
+            File.WriteAllText(Path.Combine(testDir2, "file1.txt"), "hello world");
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
+
+            Assert.IsFalse(folder.MyFiles[0].Deleted, "Resurrected file should no longer be marked deleted");
+            Assert.AreEqual(0, deletedFiles.Count);
+            Assert.AreEqual(1, changedFiles.Count, "Resurrected file should be detected as changed");
+        }
+
+        [TestMethod]
+        public void Test_ChangesFolderScan_ChangedFile_SameLength()
+        {
+            var testDir3 = "TestFolderSameLength";
+            if (Directory.Exists(testDir3)) Directory.Delete(testDir3, true);
+            Directory.CreateDirectory(testDir3);
+
+            File.WriteAllText(Path.Combine(testDir3, "file1.txt"), "hello");
+            var fs = new FolderScan();
+            var folder = fs.InicialFolderScan(testDir3);
+
+            // Change file content but keep the same length
+            System.Threading.Thread.Sleep(1000); // wait a bit so LastWriteTime is different
+            File.WriteAllText(Path.Combine(testDir3, "file1.txt"), "world");
+
+            List<MyFileInfo> newFiles, changedFiles, deletedFiles;
+            folder = fs.ChangesFolderScan(folder, out newFiles, out changedFiles, out deletedFiles);
+
+            Assert.AreEqual(1, changedFiles.Count, "File should be detected as changed even if length is the same.");
         }
     }
 }
